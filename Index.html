@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title> editeur Journal</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background-color: #2b2c2e;
+    margin: 0;
+    padding: 20px;
+  }
+
+  h1 {
+    text-align: center;
+    margin-bottom: 20px;
+    color: #333;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  button, select, input[type="text"] {
+    padding: 8px 12px;
+    font-size: 14px;
+    border-radius: 5px;
+    border: 1px solid #ccc;
+  }
+
+  button {
+    background-color: #007bff;
+    color: white;
+    border: none;
+    cursor: pointer;
+  }
+
+  button:hover {
+    background-color: #0056b3;
+  }
+
+  .journal {
+    max-width: 900px;
+    margin: 0 auto;
+  }
+
+  .article {
+    background: white;
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    position: relative;
+  }
+
+  .article img {
+    max-width: 100%;
+    border-radius: 10px;
+    margin-top: 10px;
+  }
+
+  .title {
+    font-size: 24px;
+    font-weight: bold;
+    margin-bottom: 5px;
+  }
+
+  .date, .categories {
+    color: gray;
+    font-size: 14px;
+    margin-right: 10px;
+  }
+
+  .content {
+    margin-top: 10px;
+    font-size: 16px;
+  }
+
+  .delete-btn {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    background: red;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    padding: 5px 8px;
+    cursor: pointer;
+  }
+
+  .delete-btn:hover {
+    background: darkred;
+  }
+
+  /* Editeur WYSIWYG */
+  #editor {
+    width: 100%;
+    min-height: 100px;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    padding: 10px;
+    margin-bottom: 10px;
+    background: white;
+    overflow-y: auto;
+  }
+</style>
+</head>
+<body>
+
+<h1>Journal Ultra Avancé</h1>
+
+<div class="controls">
+  <button onclick="ouvrirFormulaire()">Ajouter un Article</button>
+  <input type="text" id="recherche" placeholder="Rechercher..." oninput="rechercherArticles()">
+  <select id="filtreCategorie" onchange="filtrerArticles()">
+    <option value="all">Toutes les catégories</option>
+    <option value="Actualité">Actualité</option>
+    <option value="Sport">Sport</option>
+    <option value="Technologie">Technologie</option>
+    <option value="Culture">Culture</option>
+  </select>
+  <select id="triArticles" onchange="trierArticles()">
+    <option value="recent">Du plus récent au plus ancien</option>
+    <option value="ancien">Du plus ancien au plus récent</option>
+  </select>
+</div>
+
+<div id="formulaire" style="display:none; max-width:900px; margin:20px auto; background:white; padding:20px; border-radius:10px; box-shadow:0 4px 10px rgba(0,0,0,0.1);">
+  <input type="text" id="titreInput" placeholder="Titre de l'article" style="width:100%; margin-bottom:10px;">
+  <input type="text" id="categoriesInput" placeholder="Catégories séparées par une virgule" style="width:100%; margin-bottom:10px;">
+  <div id="editor" contenteditable="true" placeholder="Contenu de l'article..."></div>
+  <input type="file" id="imageInput" accept="image/*" style="margin:10px 0;">
+  <button onclick="ajouterArticleWYSIWYG()">Publier</button>
+  <button onclick="fermerFormulaire()" style="background:red;">Annuler</button>
+</div>
+
+<div class="journal" id="journal"></div>
+
+<script>
+  let articles = JSON.parse(localStorage.getItem('articles')) || [];
+
+  function sauvegarderArticles() {
+    localStorage.setItem('articles', JSON.stringify(articles));
+  }
+
+  function afficherArticles(filtered = null) {
+    const journal = document.getElementById('journal');
+    journal.innerHTML = '';
+    const liste = filtered || articles;
+
+    liste.forEach((article, index) => {
+      const div = document.createElement('div');
+      div.classList.add('article');
+
+      const categoriesSpan = article.categories.map(cat => `[${cat.trim()}]`).join(' ');
+
+      div.innerHTML = `
+        <div class="title">${article.titre}</div>
+        <div>
+          <span class="date">${article.date}</span>
+          <span class="categories">${categoriesSpan}</span>
+        </div>
+        <div class="content">${article.contenu}</div>
+        ${article.image ? `<img src="${article.image}" alt="Image article">` : ''}
+        <button class="delete-btn" onclick="supprimerArticle(${index})">Supprimer</button>
+      `;
+
+      journal.appendChild(div);
+    });
+  }
+
+  function ouvrirFormulaire() {
+    document.getElementById('formulaire').style.display = 'block';
+  }
+
+  function fermerFormulaire() {
+    document.getElementById('formulaire').style.display = 'none';
+    document.getElementById('titreInput').value = '';
+    document.getElementById('categoriesInput').value = '';
+    document.getElementById('editor').innerHTML = '';
+    document.getElementById('imageInput').value = '';
+  }
+
+  function ajouterArticleWYSIWYG() {
+    const titre = document.getElementById('titreInput').value.trim();
+    const contenu = document.getElementById('editor').innerHTML.trim();
+    const categories = document.getElementById('categoriesInput').value.split(',').map(c => c.trim()).filter(c => c);
+    const imageFile = document.getElementById('imageInput').files[0];
+
+    if(!titre || !contenu) return alert("Titre et contenu obligatoires !");
+
+    const date = new Date().toLocaleDateString();
+
+    if(imageFile) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        articles.unshift({ titre, contenu, categories, image: e.target.result, date });
+        sauvegarderArticles();
+        afficherArticles();
+      }
+      reader.readAsDataURL(imageFile);
+    } else {
+      articles.unshift({ titre, contenu, categories, image: null, date });
+      sauvegarderArticles();
+      afficherArticles();
+    }
+
+    fermerFormulaire();
+  }
+
+  function supprimerArticle(index) {
+    if(confirm("Voulez-vous vraiment supprimer cet article ?")) {
+      articles.splice(index, 1);
+      sauvegarderArticles();
+      afficherArticles();
+    }
+  }
+
+  function filtrerArticles() {
+    const cat = document.getElementById('filtreCategorie').value;
+    if(cat === 'all') afficherArticles();
+    else {
+      const filtres = articles.filter(a => a.categories.includes(cat));
+      afficherArticles(filtres);
+    }
+  }
+
+  function trierArticles() {
+    const tri = document.getElementById('triArticles').value;
+    if(tri === 'recent') articles.sort((a,b) => new Date(b.date) - new Date(a.date));
+    else articles.sort((a,b) => new Date(a.date) - new Date(b.date));
+    afficherArticles();
+  }
+
+  function rechercherArticles() {
+    const mot = document.getElementById('recherche').value.toLowerCase();
+    const filtres = articles.filter(a =>
+      a.titre.toLowerCase().includes(mot) ||
+      a.contenu.toLowerCase().includes(mot) ||
+      a.categories.some(c => c.toLowerCase().includes(mot))
+    );
+    afficherArticles(filtres);
+  }
+
+  // Affichage initial
+  afficherArticles();
+</script>
+
+</body>
+</html>
